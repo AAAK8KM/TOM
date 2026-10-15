@@ -1,0 +1,10 @@
+BasedOnStyle: LLVM
+SortIncludes: CaseSensitive
+IncludeBlocks: Regroup
+IncludeCategories:
+  - Regex: '^"'
+    Priority: 1
+  - Regex: '^<(Eigen|GeographicLib|calceph|sofa)[/.]'
+    Priority: 2
+  - Regex: '^<[^./]+>$'
+    Priority: 3
