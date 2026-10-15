@@ -51,8 +51,9 @@ public:
 
   template <TimeClass T>
     requires(same_scale<T, Scale::TT> || same_scale<T, Scale::TDB>)
-  double dtdb(const T &) const noexcept {
-    return 0;
+  double dtdb(const T &time) const noexcept {
+    return 0.001657 * std::sin(6.24 + (0.017202 * time.jd1() - 2451545) +
+                               0.017202 * time.jd2());
   }
 };
 
