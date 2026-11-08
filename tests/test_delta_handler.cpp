@@ -79,7 +79,6 @@ TEST(DummyDelta, DeltasAreAcceptedAsWellAsTimes) {
   EXPECT_DOUBLE_EQ(d.dtdb(TimeDelta<Scale::TDB>(1.0, 0.0)), 0.001);
 }
 
-
 // EOPTimeDelta reads a table indexed by MJD in UTC, and reports every offset
 // in seconds, the units SOFA takes.
 class EOPTimeDeltaTest : public ::testing::Test {

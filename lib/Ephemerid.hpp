@@ -3,7 +3,7 @@
 
 #include "Time/Time.hpp"
 #include <Eigen/Core>
-#include <Frames/Frames.hpp>
+#include <Frames/Parameters.hpp>
 #include <calceph/calceph.h>
 #include <string>
 
@@ -36,9 +36,7 @@ class Ephemerid {
 public:
   Ephemerid(const std::string &path) : eph_(calceph_open(path.c_str())) {
     if (!eph_)
-      
-      
-      
+
       throw std::runtime_error("file not found!");
   }
 
@@ -51,7 +49,7 @@ public:
         static_cast<int>(centre),
         CALCEPH_UNIT_KM + CALCEPH_UNIT_SEC + CALCEPH_USE_NAIFID, PV.data());
     PV *= 1000;
-    return {{PV.head<3>()}, PV.tail<3>()};
+    return {PV.head<3>(), PV.tail<3>()};
   }
 
   double constant(const char *name) const noexcept {
@@ -61,9 +59,7 @@ public:
     return v;
   }
 
-  ~Ephemerid() {
-           calceph_close(eph_);
-  }
+  ~Ephemerid() { calceph_close(eph_); }
 };
 
 #endif

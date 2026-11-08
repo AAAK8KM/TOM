@@ -2,7 +2,7 @@
 #define physics_forces_hpp__
 
 #include "Ephemerid.hpp"
-#include "Frames/Frames.hpp"
+#include "Frames/Parameters.hpp"
 #include "Mu.hpp"
 #include "Time/Time.hpp"
 #include "constants.hpp"
@@ -15,54 +15,54 @@
 #include <tuple>
 #include <vector>
 
-class Force {
+class Acceleration {
 public:
   virtual Eigen::Vector3d operator()() const = 0;
 };
 
 template <class T>
-concept ForceType = std::derived_from<T, Force>;
+concept AccelerationType = std::derived_from<T, Acceleration>;
 
-template <ForceType... Fs>
+template <Scale Sc, typename Params, AccelerationType... Fs>
   requires(sizeof...(Fs) > 0)
-class ForceAccumulator : public Force {
+class AccelerationAccumulator : public Acceleration {
   std::tuple<Fs...> forces_;
 
 public:
-  ForceAccumulator(const Fs &...forces) : forces_(forces...) {}
+  AccelerationAccumulator(const Fs &...forces) : forces_(forces...) {}
 
-  Eigen::Vector3d operator()() const {
+  Eigen::Vector3d operator()(const Time<Sc> &time, const Eigen::Vector3d &r,
+                             const Params &p) const {
 
-    return std::apply([&](const auto &...t) { return (t() + ...).eval(); },
-                      forces_);
+    return std::apply(
+        [&](const auto &...t) { return (t(time, r, p) + ...).eval(); },
+        forces_);
   }
 };
 
-class ThirdBodyForce : public Force {
+template <Scale Sc, typename Params>
+class ThirdBodyAcceleration : public Acceleration {
 
   const Ephemerid &eph_;
-  const CelestialBody centre_;
+  const CelestialBody centre_ = CelestialBody::Earth;
   const std::vector<CelestialBody> bodies_;
 
   // captured parametres
-  const Point &p_;
-  const Time<Scale::TT> &time_;
-  const std::function<Time<Scale::TDB>(const Time<Scale::TT> &)> cnv_;
+  const std::function<Time<Scale::TDB>(const Time<Sc> &)> cnv_;
 
 public:
-  ThirdBodyForce(
+  ThirdBodyAcceleration(
       const Ephemerid &ephemerid, const std::vector<CelestialBody> &bodies,
-      const CelestialBody &centre, const Point &p, const Time<Scale::TT> &time,
-      const std::function<Time<Scale::TDB>(const Time<Scale::TT> &)> &cnv)
-      : eph_(ephemerid), centre_(centre), bodies_(bodies), p_(p), time_(time),
-        cnv_(cnv) {}
+      const std::function<Time<Scale::TDB>(const Time<Sc> &)> &cnv)
+      : eph_(ephemerid), bodies_(bodies), cnv_(cnv) {}
 
-  Eigen::Vector3d operator()() const {
+  Eigen::Vector3d operator()(const Time<Sc> &time, const Eigen::Vector3d &r,
+                             const Params &) const {
     Eigen::Vector3d sum = Eigen::Vector3d::Zero();
     for (const auto b : bodies_) {
       const Eigen::Vector3d r_b =
-          eph_.computePointBody(centre_, b, cnv_(time_)).r;
-      const Eigen::Vector3d r_cb = r_b - p_.r;
+          eph_.computePointBody(centre_, b, cnv_(time))[ESYSP::PT];
+      const Eigen::Vector3d r_cb = r_b - r;
       const Eigen::Vector3d acceleration =
           mu(eph_, b) *
           (r_cb / std::pow(r_cb.norm(), 3) - r_b / std::pow(r_b.norm(), 3));
