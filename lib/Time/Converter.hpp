@@ -27,7 +27,7 @@ concept TimeDeltaHandler =
       { delta.dtdb(TTDB) } -> std::same_as<double>;
     };
 
-template <TimeDeltaHandler D> class Converter {
+template <TimeDeltaHandler D> class TimeConverter {
 private:
   template <Scale To, Scale Next, Scale... Rest, template <Scale> class Tc,
             Scale From>
@@ -50,10 +50,10 @@ private:
   class autoconvert_t {
   protected:
     const Tc<From> &TimeIn_;
-    const Converter &cv_;
+    const TimeConverter &cv_;
 
   public:
-    autoconvert_t(const Tc<From> &TimeIn, const Converter &cv) noexcept
+    autoconvert_t(const Tc<From> &TimeIn, const TimeConverter &cv) noexcept
         : TimeIn_(TimeIn), cv_(cv) {};
     template <Scale To> operator Tc<To>() const noexcept {
       return cv_.template convert<To>(TimeIn_);
@@ -66,8 +66,8 @@ private:
 
 public:
   D delts_;
-  Converter(const D &delts) : delts_(delts) {}
-  Converter(D &&delts) : delts_(delts) {}
+  TimeConverter(const D &delts) : delts_(delts) {}
+  TimeConverter(D &&delts) : delts_(delts) {}
   template <Scale To, Scale From, template <Scale> class Tc>
     requires(TimeClass<Tc<From>>)
   Tc<To> convert(const Tc<From> &Time) const {

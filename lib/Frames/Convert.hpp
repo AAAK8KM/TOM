@@ -2,36 +2,44 @@
 #define frames_converter_hpp__
 
 #include "EOP/EOP.hpp"
+#include "Time/Converter.hpp"
 #include "Time/Time.hpp"
 #include "constants.hpp"
 #include "sofa.h"
 #include <Eigen/Core>
+#include <Eigen/Geometry>
 
-/*
-template <class T>
-concept TimeDeltaHandler = requires(T delta, Time<Scale::UTC> UTC) {
-  //    { delta.dut(TUTC) } -> std::same_as<double>;
-  //    { delta.dut(TUT1) } -> std::same_as<double>;
-  //    { delta.dttut(TTT) } -> std::same_as<double>;
-  //    { delta.dttut(TUT1) } -> std::same_as<double>;
-  //    { delta.dtdb(TTT) } -> std::same_as<double>;
-  //    { delta.dtdb(TTDB) } -> std::same_as<double>;
-};*/
-
-template <EOPC EOPT> class FrameConverter {
-  const EOPT &eop_;
+template <EOPC EOPT, TimeDeltaHandler D> class FrameConverter {
+  EOPT &eop_;
+  TimeConverter<D> &tc_;
 
   Eigen::Matrix<double, 3, 3, Eigen::RowMajor>
-  getQt(const Time<Scale::TT> &time) {
+  getQT(const Time<Scale::TT> &time) {
     double X, Y, s;
     iauXys06a(time.jd1(), time.jd2(), &X, &Y, &s);
-    Eigen::Matrix<double, 3, 3, Eigen::RowMajor> Qt;
-    iauC2ixys(X, Y, s, reinterpret_cast<double (*)[3]>(Qt.data()));
-    return Qt;
+    Eigen::Matrix<double, 3, 3, Eigen::RowMajor> QT;
+    iauC2ixys(X, Y, s, reinterpret_cast<double (*)[3]>(QT.data()));
+    return QT;
+  }
+
+  Eigen::Matrix<double, 3, 3> getEROTT(const Time<Scale::TT> &time) {
+    const auto ut = tc_.convert<Scale::UT1>(time);
+    const double theta = iauEra00(ut.jd1(), ut.jd2());
+    return Eigen::AngleAxisd(-theta, Eigen::Vector3d::UnitZ())
+        .toRotationMatrix();
+  }
+
+  Eigen::Matrix<double, 3, 3, Eigen::RowMajor>
+  getW(const Time<Scale::TT> &time) {
+    Eigen::Matrix<double, 3, 3, Eigen::RowMajor> WT;
+    const double sp = iauSp00(time.jd1(), time.jd2());
+    CIPP c = eop_.pole(tc_.convert<Scale::UTC>(time).mjd());
+    iauPom00(c.X, c.Y, sp, reinterpret_cast<double (*)[3]>(WT.data()));
+    return WT;
   }
 
 public:
-  FrameConverter(const EOPT &eop) : eop_(eop) {}
+  FrameConverter(EOPT &eop, TimeConverter<D> &tc) : eop_(eop), tc_(tc) {}
 };
 
 #endif
