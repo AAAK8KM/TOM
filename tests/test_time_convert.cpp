@@ -1,6 +1,6 @@
-#include "Time/Transform.hpp"
-#include "Time/Time.hpp"
 #include "Time/Converter.hpp"
+#include "Time/Time.hpp"
+#include "Time/Transform.hpp"
 #include "constants.hpp"
 
 #include <gtest/gtest.h>
@@ -28,7 +28,7 @@ protected:
   // recognisable, but exact and epoch independent.
   ConverterTest() : cv_(DummyDelta(0.25, 69.184, 0.001)) {}
 
-  Converter<DummyDelta> cv_;
+  TimeConverter<DummyDelta> cv_;
 };
 
 TEST_F(ConverterTest, SameScaleIsIdentity) {

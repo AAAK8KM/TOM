@@ -7,6 +7,7 @@
 
 #include <cstdlib>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -45,6 +46,20 @@ TEST(BulletinB, FillsTheWholeWindow) {
   EXPECT_DOUBLE_EQ(r.lastMjd, lastMjd);
 }
 
+TEST(BulletinB, ReadsNineFieldRowsWithCrLf) {
+  EOPVector w(firstMjd, 2);
+  const std::string text =
+      " 1 - DAILY FINAL VALUES OF x, y, UT1-UTC, dX, dY\r\n"
+      "2026 8 2 61254 222.428 364.675 12.2951 0.391 -0.321\r\n"
+      "2026 8 3 61255 222.732 363.935 11.7718 0.400 -0.304\r\n";
+
+  const iers::FillReport r = iers::fill_from_bulletin_b(w, text);
+
+  EXPECT_EQ(r.written, 2u);
+  EXPECT_DOUBLE_EQ(w[0].dY, -0.321 * iers::mas2rad);
+  EXPECT_DOUBLE_EQ(w[1].dY, -0.304 * iers::mas2rad);
+}
+
 TEST(BulletinB, SlotIndexIsTheDayOffsetFromMjd0) {
   EOPVector w(firstMjd, days);
   iers::fill_from_bulletin_b(w, bulletin464());
@@ -61,8 +76,10 @@ TEST(BulletinB, UnitsBecomeSecondsAndRadians) {
   iers::fill_from_bulletin_b(w, bulletin464());
 
   EXPECT_DOUBLE_EQ(w[0].dut, 12.2951e-3);
-  EXPECT_DOUBLE_EQ(w[0].X, 222.428 * iers::mas2rad);
-  EXPECT_DOUBLE_EQ(w[0].Y, 364.675 * iers::mas2rad);
+  EXPECT_DOUBLE_EQ(w[0].Xp, 222.428 * iers::mas2rad);
+  EXPECT_DOUBLE_EQ(w[0].Yp, 364.675 * iers::mas2rad);
+  EXPECT_DOUBLE_EQ(w[0].dX, 0.391 * iers::mas2rad);
+  EXPECT_DOUBLE_EQ(w[0].dY, -0.321 * iers::mas2rad);
 }
 
 // The last row of section 1 sits in the preliminary extension, past the
@@ -74,6 +91,10 @@ TEST(BulletinB, KeepsThePreliminaryExtension) {
   EXPECT_DOUBLE_EQ(w[31].mjd, 61285); // first extension row
   EXPECT_DOUBLE_EQ(w[31].dut, 1.7603e-3);
   EXPECT_DOUBLE_EQ(w[days - 1].dut, -22.5085e-3);
+  EXPECT_DOUBLE_EQ(w[31].dX, 0.450 * iers::mas2rad);
+  EXPECT_DOUBLE_EQ(w[31].dY, -0.313 * iers::mas2rad);
+  EXPECT_DOUBLE_EQ(w[days - 1].dX, 0.247 * iers::mas2rad);
+  EXPECT_DOUBLE_EQ(w[days - 1].dY, -0.048 * iers::mas2rad);
 }
 
 // Section 2 repeats the same dates with dPsi/dEps, so a parser that runs past
@@ -83,8 +104,8 @@ TEST(BulletinB, StopsAtSectionTwo) {
   iers::fill_from_bulletin_b(w, bulletin464());
 
   // dPsi1980 at MJD 61254 is -121.732 mas; x is +222.428 mas.
-  EXPECT_GT(w[0].X, 0);
-  EXPECT_DOUBLE_EQ(w[0].X, 222.428 * iers::mas2rad);
+  EXPECT_GT(w[0].Xp, 0);
+  EXPECT_DOUBLE_EQ(w[0].Xp, 222.428 * iers::mas2rad);
 }
 
 TEST(BulletinB, WindowShorterThanTheBulletinSkipsTheRest) {
@@ -150,6 +171,79 @@ TEST(BulletinB, UnreadableValueInADatedRowThrows) {
   EXPECT_THROW(iers::fill_from_bulletin_b(w, text), iers::ParseError);
 }
 
+TEST(BulletinB, MissingOrUnreadablePoleCorrectionsThrow) {
+  for (const std::string &corrections :
+       {std::string(""), std::string("0.391"), std::string("**** -0.321"),
+        std::string("0.391 ****"), std::string("nan -0.321"),
+        std::string("0.391 inf")}) {
+    EOPVector w(firstMjd, days);
+    const std::string text =
+        " 1 - DAILY FINAL VALUES OF x, y, UT1-UTC, dX, dY\n"
+        "2026 8 2 61254 222.428 364.675 12.2951 " + corrections + "\n";
+
+    EXPECT_THROW(iers::fill_from_bulletin_b(w, text), iers::ParseError);
+  }
+}
+
+TEST(BulletinB, InvalidCalendarDateOrMjdThrowsWithoutChangingWindow) {
+  for (const std::string &date :
+       {std::string("2026 2 30 61099"), std::string("2026 13 1 61255"),
+        std::string("2026 8 0 61255"), std::string("2026 8 3 61256"),
+        std::string("2026 8 3 invalid"), std::string("2026 8 3 61255.5"),
+        std::string("2026 8 3 61255.0"), std::string("2026 invalid 3 61255")}) {
+    SCOPED_TRACE(date);
+    EOPVector w(firstMjd, 2);
+    for (std::size_t i = 0; i < w.size(); ++i)
+      w[i] = DailyEOP{firstMjd + static_cast<double>(i), 1, 2, 3, 4, 5};
+    const std::string text =
+        " 1 - DAILY FINAL VALUES OF x, y, UT1-UTC, dX, dY\n"
+        "2026 8 2 61254 222.428 364.675 12.2951 0.391 -0.321\n" +
+        date + " 222.732 363.935 11.7718 0.400 -0.304\n";
+
+    EXPECT_THROW(iers::fill_from_bulletin_b(w, text), iers::ParseError);
+    for (std::size_t i = 0; i < w.size(); ++i) {
+      EXPECT_DOUBLE_EQ(w[i].mjd, firstMjd + static_cast<double>(i));
+      EXPECT_DOUBLE_EQ(w[i].dut, 1);
+      EXPECT_DOUBLE_EQ(w[i].Xp, 2);
+      EXPECT_DOUBLE_EQ(w[i].Yp, 3);
+      EXPECT_DOUBLE_EQ(w[i].dX, 4);
+      EXPECT_DOUBLE_EQ(w[i].dY, 5);
+    }
+  }
+}
+
+TEST(BulletinB, DuplicateOrReverseDailySeriesThrows) {
+  const std::string first =
+      "2026 8 2 61254 222.428 364.675 12.2951 0.391 -0.321\n";
+  const std::string second =
+      "2026 8 3 61255 222.732 363.935 11.7718 0.400 -0.304\n";
+  for (const std::string &rows : {first + first, second + first}) {
+    EOPVector w(firstMjd, days);
+    EXPECT_THROW(iers::fill_from_bulletin_b(
+                     w, " 1 - DAILY FINAL VALUES OF x, y, UT1-UTC, dX, dY\n" + rows),
+                 iers::ParseError);
+  }
+}
+
+TEST(BulletinB, InvalidContainerStartThrowsWithoutChangingWindow) {
+  for (double start : {firstMjd + 0.5, std::numeric_limits<double>::infinity(),
+                       -std::numeric_limits<double>::infinity(),
+                       std::numeric_limits<double>::quiet_NaN()}) {
+    EOPVector w(start, 2);
+    for (std::size_t i = 0; i < w.size(); ++i)
+      w[i] = DailyEOP{firstMjd + static_cast<double>(i), 1, 2, 3, 4, 5};
+    EXPECT_THROW(iers::fill_from_bulletin_b(w, bulletin464()), iers::ParseError);
+    for (std::size_t i = 0; i < w.size(); ++i) {
+      EXPECT_DOUBLE_EQ(w[i].mjd, firstMjd + static_cast<double>(i));
+      EXPECT_DOUBLE_EQ(w[i].dut, 1);
+      EXPECT_DOUBLE_EQ(w[i].Xp, 2);
+      EXPECT_DOUBLE_EQ(w[i].Yp, 3);
+      EXPECT_DOUBLE_EQ(w[i].dX, 4);
+      EXPECT_DOUBLE_EQ(w[i].dY, 5);
+    }
+  }
+}
+
 // What the container is for: EOP reads the filled window.
 TEST(BulletinB, FilledWindowDrivesEop) {
   EOPVector w(firstMjd, days);
@@ -161,9 +255,16 @@ TEST(BulletinB, FilledWindowDrivesEop) {
   // Halfway between 61254 and 61255, 12.2951 ms and 11.7718 ms.
   EXPECT_DOUBLE_EQ(eop.dut(firstMjd + 0.5), (12.2951e-3 + 11.7718e-3) / 2);
 
-  const CIPP p = eop.pole(firstMjd);
-  EXPECT_DOUBLE_EQ(p.X, 222.428 * iers::mas2rad);
-  EXPECT_DOUBLE_EQ(p.Y, 364.675 * iers::mas2rad);
+  const TIOP p = eop.pole(firstMjd);
+  EXPECT_DOUBLE_EQ(p.Xp, 222.428 * iers::mas2rad);
+  EXPECT_DOUBLE_EQ(p.Yp, 364.675 * iers::mas2rad);
+
+  const CIPP c = eop.cipp(firstMjd);
+  EXPECT_DOUBLE_EQ(c.dX, 0.391 * iers::mas2rad);
+  EXPECT_DOUBLE_EQ(c.dY, -0.321 * iers::mas2rad);
+  const CIPP halfway = eop.cipp(firstMjd + 0.5);
+  EXPECT_DOUBLE_EQ(halfway.dX, (0.391 + 0.400) * iers::mas2rad / 2);
+  EXPECT_DOUBLE_EQ(halfway.dY, (-0.321 - 0.304) * iers::mas2rad / 2);
 }
 
 // The fixed size container takes the same fill, with the window set by N.

@@ -1,6 +1,7 @@
 #ifndef constants_hpp__
 #define constants_hpp__
 
+#include <numbers>
 #include <type_traits>
 
 using ull = unsigned long long;
@@ -20,5 +21,9 @@ inline constexpr std::integral_constant<std::size_t, 5> ANGVEL{};
 static constexpr double secondsInDay = 24 * 60 * 60;
 
 static constexpr double mjdZero = 2400000.5;
+
+static constexpr double deg = std::numbers::pi / 180;
+
+static constexpr double as = deg / 3600;
 
 #endif

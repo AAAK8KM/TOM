@@ -136,7 +136,7 @@ TEST_F(EOPTimeDeltaTest, SatisfiesTheConverterConcept) {
 
   const EOP<EOPVector> eop(table_);
   const EOPTimeDelta<EOP<EOPVector>> delta(eop);
-  const Converter<EOPTimeDelta<EOP<EOPVector>>> cv(delta);
+  const TimeConverter<EOPTimeDelta<EOP<EOPVector>>> cv(delta);
 
   const Time<Scale::UTC> utc(j2000, 0.0);
   const auto ut1 = cv.convert<Scale::UT1>(utc);

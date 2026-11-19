@@ -9,13 +9,20 @@
 struct DailyEOP {
   double mjd;
   double dut;
-  double X;
-  double Y;
+  double Xp;
+  double Yp;
+  double dX;
+  double dY;
+};
+
+struct TIOP {
+  double Xp;
+  double Yp;
 };
 
 struct CIPP {
-  double X;
-  double Y;
+  double dX;
+  double dY;
 };
 
 template <class V>
@@ -51,12 +58,21 @@ public:
   }
 
   // in UTC
-  CIPP pole(double mjd) const {
+  TIOP pole(double mjd) const {
     const auto [d, frac] = get_index(mjd);
     if (d + 1 >= data_.size() || mjd < data_.mjd0())
       return {0, 0};
-    return {std::lerp(data_[d].X, data_[d + 1].X, frac),
-            std::lerp(data_[d].Y, data_[d + 1].Y, frac)};
+    return {std::lerp(data_[d].Xp, data_[d + 1].Xp, frac),
+            std::lerp(data_[d].Yp, data_[d + 1].Yp, frac)};
+  };
+
+  // in UTC
+  CIPP cipp(double mjd) const {
+    const auto [d, frac] = get_index(mjd);
+    if (d + 1 >= data_.size() || mjd < data_.mjd0())
+      return {0, 0};
+    return {std::lerp(data_[d].dX, data_[d + 1].dX, frac),
+            std::lerp(data_[d].dY, data_[d + 1].dY, frac)};
   };
 };
 

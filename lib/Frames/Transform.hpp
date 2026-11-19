@@ -8,36 +8,36 @@
 #include <tuple>
 
 class Transform {
-  Eigen::Vector3d Dr;
-  Eigen::Vector3d w;
-  Eigen::Vector3d v;
-  Eigen::Matrix3d Q;
+  Eigen::Vector3d Dr_;
+  Eigen::Vector3d w_;
+  Eigen::Vector3d v_;
+  Eigen::Matrix3d Q_;
 
   template <std::size_t SP, class... Ps>
   SYSP<SP> convert(const std::tuple<Ps...> &param) const {
     const auto &s = std::get<SYSP<SP>>(param);
     if constexpr (SP == ESYSP::PT) {
-      return {Q * (s.p - Dr)};
+      return {Q_ * (s.p - Dr_)};
     } else if constexpr (SP == ESYSP::VEL) {
-      Eigen::Vector3d r = Q * (std::get<SYSP<ESYSP::PT>>(param).p - Dr);
-      return {Q * (s.p - v) - w.cross(r)};
+      Eigen::Vector3d r = Q_ * (std::get<SYSP<ESYSP::PT>>(param).p - Dr_);
+      return {Q_ * (s.p - v_) - w_.cross(r)};
     } else if constexpr (SP == ESYSP::ROT) {
-      return {Eigen::Quaterniond(Q) * s.p};
+      return {Eigen::Quaterniond(Q_) * s.p};
     } else if constexpr (SP == ESYSP::ANGVEL) {
-      return {Q * s.p - w};
+      return {Q_ * s.p - w_};
     } else { // VEC
-      return {Q * s.p};
+      return {Q_ * s.p};
     }
   }
 
 public:
   Transform(const Eigen::Vector3d &Dr, const Eigen::Vector3d &w,
             const Eigen::Vector3d &v, const Eigen::Matrix3d &Q)
-      : Dr(Dr), w(w), v(v), Q(Q) {}
+      : Dr_(Dr), w_(w), v_(v), Q_(Q) {}
 
   Transform operator*(const Transform &rhs) const {
-    return {Dr + Q.transpose() * rhs.Dr, rhs.w + rhs.Q * w,
-            v + Q.transpose() * (rhs.v + w.cross(rhs.Dr)), rhs.Q * Q};
+    return {Dr_ + Q_.transpose() * rhs.Dr_, rhs.w_ + rhs.Q_ * w_,
+            v_ + Q_.transpose() * (rhs.v_ + w_.cross(rhs.Dr_)), rhs.Q_ * Q_};
   }
 
   template <std::size_t SP> SYSP<SP> operator()(const SYSP<SP> &s) const {
@@ -49,6 +49,8 @@ public:
     const auto &param = ps.getAllParametrs();
     return {convert<SPs>(param)...};
   }
+
+  Eigen::Matrix3d getQ() { return Q_; }
 };
 
 #endif

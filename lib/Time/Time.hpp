@@ -37,6 +37,10 @@ protected:
     jd1_ = tmp;
     jd2_ = std::modf(jd2_, &tmp);
     jd1_ += tmp;
+    if (jd2_ < 0) {
+      jd2_ = 1 + jd2_;
+      jd1_ = jd1_ - 1;
+    }
   }
 
   template <TimeClass RT>

@@ -8,6 +8,7 @@
 #include "constants.hpp"
 
 #include <Eigen/Core>
+#include <GeographicLib/GravityModel.hpp>
 
 #include <cmath>
 #include <concepts>
@@ -69,6 +70,24 @@ public:
       sum += acceleration;
     }
     return sum;
+  }
+};
+
+template <Scale Sc, typename Params>
+class ManiBodeyGravityAcceleration : public Acceleration {
+  GeographicLib::GravityModel gm_;
+
+public:
+  ManiBodeyGravityAcceleration(const std::string &model,
+                               const std::string &path, int maxN = -1,
+                               int maxM = -1)
+      : gm_(model, path, maxN, maxM) {};
+
+  Eigen::Vector3d operator()(const Time<Sc> &, const Eigen::Vector3d &r,
+                             const Params &) const {
+    double gx, gy, gz;
+    gm_.V(r.x(), r.y(), r.z(), gx, gy, gz);
+    return {gx, gy, gz};
   }
 };
 
