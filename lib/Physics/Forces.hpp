@@ -4,6 +4,7 @@
 #include "Ephemerid.hpp"
 #include "Frames/Parameters.hpp"
 #include "Mu.hpp"
+#include "Physics/atmosphere.hpp"
 #include "Time/Time.hpp"
 #include "constants.hpp"
 
@@ -16,24 +17,26 @@
 #include <tuple>
 #include <vector>
 
-class Acceleration {
+template <typename Params> class Acceleration {
 public:
-  virtual Eigen::Vector3d operator()() const = 0;
+  virtual Eigen::Vector3d operator()(const Time<Scale::TT> &time,
+                                     const Eigen::Vector3d &r,
+                                     const Params &p) const = 0;
 };
 
-template <class T>
-concept AccelerationType = std::derived_from<T, Acceleration>;
+template <typename P, class T>
+concept AccelerationType = std::derived_from<T, Acceleration<P>>;
 
-template <Scale Sc, typename Params, AccelerationType... Fs>
+template <typename Params, AccelerationType<Params>... Fs>
   requires(sizeof...(Fs) > 0)
-class AccelerationAccumulator : public Acceleration {
+class AccelerationAccumulator : public Acceleration<Params> {
   std::tuple<Fs...> forces_;
 
 public:
   AccelerationAccumulator(const Fs &...forces) : forces_(forces...) {}
 
-  Eigen::Vector3d operator()(const Time<Sc> &time, const Eigen::Vector3d &r,
-                             const Params &p) const {
+  Eigen::Vector3d operator()(const Time<Scale::TT> &time,
+                             const Eigen::Vector3d &r, const Params &p) const {
 
     return std::apply(
         [&](const auto &...t) { return (t(time, r, p) + ...).eval(); },
@@ -41,24 +44,24 @@ public:
   }
 };
 
-template <Scale Sc, typename Params>
-class ThirdBodyAcceleration : public Acceleration {
+template <typename Params>
+class ThirdBodyAcceleration : public Acceleration<Params> {
 
   const Ephemerid &eph_;
   const CelestialBody centre_ = CelestialBody::Earth;
   const std::vector<CelestialBody> bodies_;
 
   // captured parametres
-  const std::function<Time<Scale::TDB>(const Time<Sc> &)> cnv_;
+  const std::function<Time<Scale::TDB>(const Time<Scale::TT> &)> cnv_;
 
 public:
   ThirdBodyAcceleration(
       const Ephemerid &ephemerid, const std::vector<CelestialBody> &bodies,
-      const std::function<Time<Scale::TDB>(const Time<Sc> &)> &cnv)
+      const std::function<Time<Scale::TDB>(const Time<Scale::TT> &)> &cnv)
       : eph_(ephemerid), bodies_(bodies), cnv_(cnv) {}
 
-  Eigen::Vector3d operator()(const Time<Sc> &time, const Eigen::Vector3d &r,
-                             const Params &) const {
+  Eigen::Vector3d operator()(const Time<Scale::TT> &time,
+                             const Eigen::Vector3d &r, const Params &) const {
     Eigen::Vector3d sum = Eigen::Vector3d::Zero();
     for (const auto b : bodies_) {
       const Eigen::Vector3d r_b =
@@ -73,8 +76,8 @@ public:
   }
 };
 
-template <Scale Sc, typename Params>
-class ManiBodeyGravityAcceleration : public Acceleration {
+template <typename Params>
+class ManiBodeyGravityAcceleration : public Acceleration<Params> {
   GeographicLib::GravityModel gm_;
 
 public:
@@ -83,11 +86,31 @@ public:
                                int maxM = -1)
       : gm_(model, path, maxN, maxM) {};
 
-  Eigen::Vector3d operator()(const Time<Sc> &, const Eigen::Vector3d &r,
+  Eigen::Vector3d operator()(const Time<Scale::TT> &, const Eigen::Vector3d &r,
                              const Params &) const {
     double gx, gy, gz;
     gm_.V(r.x(), r.y(), r.z(), gx, gy, gz);
     return {gx, gy, gz};
+  }
+};
+
+template <typename Params, AtmosphereModel AM>
+class DragAcceleration : public Acceleration<Params> {
+  AM am_;
+
+public:
+  DragAcceleration(const AM &atmospheremodel) : am_(atmospheremodel) {};
+
+  Eigen::Vector3d operator()(const Time<Scale::TT> &, const Eigen::Vector3d &r,
+                             const Params &p) const {
+    Eigen::Vector3d v = p.v;
+
+    double Cbal = p.Cbal, mv = v.blueNorm();
+
+    double rho = am_.rho(r.blueNorm() - R_earth);
+    // ma = rho * V^2 * C *  S/2
+    // a_vec = rho * C_bal * V * V_vec
+    return (-mv * rho * Cbal * v).eval();
   }
 };
 

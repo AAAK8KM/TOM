@@ -26,4 +26,6 @@ static constexpr double deg = std::numbers::pi / 180;
 
 static constexpr double as = deg / 3600;
 
+static constexpr double R_earth = 6371e3;
+
 #endif
