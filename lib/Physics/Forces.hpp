@@ -3,8 +3,10 @@
 
 #include "Ephemerid.hpp"
 #include "Frames/Parameters.hpp"
+#include "Frames/Transform.hpp"
 #include "Mu.hpp"
 #include "Physics/atmosphere.hpp"
+#include "SOLAR-cf.hpp"
 #include "Time/Time.hpp"
 #include "constants.hpp"
 
@@ -79,6 +81,7 @@ public:
 template <typename Params>
 class ManiBodeyGravityAcceleration : public Acceleration<Params> {
   GeographicLib::GravityModel gm_;
+  const Transform (*GCRF2TIRF)(const Time<Scale::TT> &);
 
 public:
   ManiBodeyGravityAcceleration(const std::string &model,
@@ -86,10 +89,11 @@ public:
                                int maxM = -1)
       : gm_(model, path, maxN, maxM) {};
 
-  Eigen::Vector3d operator()(const Time<Scale::TT> &, const Eigen::Vector3d &r,
-                             const Params &) const {
+  Eigen::Vector3d operator()(const Time<Scale::TT> &time,
+                             const Eigen::Vector3d &r, const Params &) const {
     double gx, gy, gz;
-    gm_.V(r.x(), r.y(), r.z(), gx, gy, gz);
+    auto re = (GCRF2TIRF(time)(Point(r)))[ESYSP::PT];
+    gm_.V(re.x(), re.y(), re.z(), gx, gy, gz);
     return {gx, gy, gz};
   }
 };
@@ -111,6 +115,32 @@ public:
     // ma = rho * V^2 * C *  S/2
     // a_vec = rho * C_bal * V * V_vec
     return (-mv * rho * Cbal * v).eval();
+  }
+};
+
+template <typename Params, AtmosphereModel AM>
+class SolarPressureAcceleration : public Acceleration<Params> {
+  const Ephemerid &eph_;
+  const CelestialBody centre_ = CelestialBody::Earth;
+  const std::function<Time<Scale::TDB>(const Time<Scale::TT> &)> cnv_;
+
+public:
+  SolarPressureAcceleration(
+      const Ephemerid &eph,
+      const std::function<Time<Scale::TDB>(const Time<Scale::TT> &)> &cnv)
+      : eph_(eph), cnv_(cnv) {};
+
+  Eigen::Vector3d operator()(const Time<Scale::TT> &time,
+                             const Eigen::Vector3d &r, const Params &p) const {
+
+    Eigen::Vector3d r_earth = eph_.computePointBody(CelestialBody::Sun, centre_,
+                                                    cnv_(time))[ESYSP::PT];
+    double nu = Sun_nu(r, r_earth);
+
+    double amp = 149597870700 / (r_earth.blueNorm());
+    double I = 1361 * (amp * amp), c = 299792458;
+
+    return p.F * nu * I / c;
   }
 };
 

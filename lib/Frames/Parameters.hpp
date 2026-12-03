@@ -35,17 +35,17 @@ public:
 
   template <std::size_t I>
   auto &operator[](std::integral_constant<std::size_t, I>) & {
-    return std::get<I>(data_).p;
+    return std::get<SYSP<I>>(data_).p;
   }
 
   template <std::size_t I>
   const auto &operator[](std::integral_constant<std::size_t, I>) const & {
-    return std::get<I>(data_).p;
+    return std::get<SYSP<I>>(data_).p;
   }
 
   auto &getAllParametrs() { return data_; }
 };
 
 using PointBody = ParamrterSet<ESYSP::PT, ESYSP::VEL>;
-
+using Point = ParamrterSet<ESYSP::PT>;
 #endif
