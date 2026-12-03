@@ -36,7 +36,12 @@ double Sun_nu(const Eigen::Vector3d &r, const Eigen::Vector3d &r_earth) {
   constexpr double k = 6378137.0 / 6356752.314245;
 
   const double d = along / 1e6;
-  const double x = std::hypot(rho.x(), rho.y(), k * rho.z()) / 1e6;
+  const double x =
+      std::hypot(rho.norm(),
+                 std::sqrt(k * k - 1.0) *
+                     rho.dot(Eigen::Vector3d{0.0, -0.397777, 0.917482})) /
+      //                          ^ecliptic correction
+      1e6;
 
   const double a1 = a<1>(d);
   const double a2 = a<2>(d);
